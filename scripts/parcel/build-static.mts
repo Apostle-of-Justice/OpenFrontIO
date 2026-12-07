@@ -80,7 +80,8 @@ for (const [key, url] of Object.entries(shipped)) {
   if (!type || htmlRefs.has(key)) continue;
   if (!["flags", "images", "icons", "sprites"].includes(top)) continue;
   const src = path.join(staticDir, decodeURIComponent(url.replace(/^\//, "")));
-  if (fs.statSync(src).size > INLINE_MAX) continue;
+  // A local copy (PARCEL_LOCAL) has no file limit: keep them as files.
+  if (local || fs.statSync(src).size > INLINE_MAX) continue;
   inlined[key] = `data:${type};base64,${fs.readFileSync(src).toString("base64")}`;
 }
 

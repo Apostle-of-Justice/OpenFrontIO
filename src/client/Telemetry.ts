@@ -67,7 +67,14 @@ export function isSessionSampled(sessionId: string, rate: number): boolean {
 
 // The directory this module was loaded from: the bundle's asset directory,
 // on the CDN in prod. A stack frame under it is our code.
-const BUNDLE_DIR = new URL(".", import.meta.url).href;
+// A bundle loaded from a blob: URL (Parcel's single-file build) has none.
+const BUNDLE_DIR = (() => {
+  try {
+    return new URL(".", import.meta.url).href;
+  } catch {
+    return "";
+  }
+})();
 
 let faroPromise: Promise<Faro | null> | null = null;
 

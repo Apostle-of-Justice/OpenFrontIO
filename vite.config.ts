@@ -540,7 +540,8 @@ export default defineConfig(({ mode }) => {
       assetsDir: "assets", // Sub-directory for assets
       rollupOptions: {
         output: {
-          codeSplitting: {
+          // PARCEL_SINGLE: one script, so the game fits in one HTML file.
+          codeSplitting: process.env.PARCEL_SINGLE ? false : {
             groups: [
               {
                 name: "vendor",
