@@ -17,7 +17,9 @@ import { PARCEL_MAP_IDS } from "../../packages/engine-api/src/game/GameTypes";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const staticDir = path.join(root, "static");
-const outDir = path.join(root, "parcel-dist");
+// PARCEL_LOCAL=1: a copy to run from a folder on a computer (maps stay .bin).
+const local = !!process.env.PARCEL_LOCAL;
+const outDir = path.join(root, local ? "parcel-local" : "parcel-dist");
 
 const manifest: Record<string, string> = JSON.parse(
   fs.readFileSync(path.join(staticDir, "asset-manifest.json"), "utf8"),
@@ -94,7 +96,7 @@ function copy(rel: string) {
 for (const [key, url] of Object.entries(shipped)) {
   if (key in inlined) continue;
   const relPath = decodeURIComponent(url.replace(/^\//, ""));
-  if (!relPath.endsWith(".bin")) {
+  if (local || !relPath.endsWith(".bin")) {
     copy(relPath);
     continue;
   }
@@ -147,5 +149,5 @@ const walk = (d: string) => {
 };
 walk(outDir);
 console.log(
-  `parcel-dist: ${files} files, ${(bytes / 1e6).toFixed(1)} MB, ${mapDirs.size} maps, ${flags.size} flags`,
+  `${path.basename(outDir)}: ${files} files, ${(bytes / 1e6).toFixed(1)} MB, ${mapDirs.size} maps, ${flags.size} flags`,
 );
