@@ -2214,7 +2214,7 @@
     "sign_in": "Sign in",
     "solo": "Solo",
     "store": "Store",
-    "title": "Parcel",
+    "title": "Parcel: Final Form",
     "troubleshooting": "Troubleshooting",
     "tutorial": "Tutorial",
     "user_avatar_alt": "{username}'s avatar"
@@ -2674,7 +2674,7 @@
     "to_win": "Hold > {pct}% to win"
   },
   "parcel": {
-    "headline": "Parcel",
+    "headline": "Parcel: Final Form",
     "intro": "Mark the land you want and take exactly that. Single player against bots and nations, on your own.",
     "credits": "Parcel is a private build of OpenFront (AGPL-3.0). Game art and maps are by OpenFront and Contributors (CC BY-SA 4.0). ",
     "source": "Source code"
