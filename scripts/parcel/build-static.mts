@@ -9,6 +9,7 @@
  * - Ships only the maps in PARCEL_MAP_IDS, English text, and the flags those
  *   maps' nations use; the asset manifest lists only what ships.
  */
+import zlib from "node:zlib";
 import ejs from "ejs";
 import fs from "fs";
 import path from "path";
@@ -42,13 +43,43 @@ function ships(key: string): boolean {
     return flags.has(name) || flags.has(name.replace(/^\d+_/, ""));
   }
   // Site root files (policy pages, robots.txt, press kit): not part of the game.
-  if (top === "root" || key === "manifest.json") return false;
+  if (top === "root" || key === "manifest.json" || key === "changelog.md") {
+    return false;
+  }
   return true;
 }
 
 const shipped: Record<string, string> = {};
 for (const [key, url] of Object.entries(manifest)) {
   if (ships(key)) shipped[key] = url;
+}
+
+// Artifact hosting holds at most 512 files, so small images go inline as
+// data: URLs (buildAssetUrl returns those unchanged).
+const htmlRefs = new Set([
+  "images/Favicon.svg",
+  "icons/icon512_maskable.png",
+  "images/KeyArt.jpg",
+  "images/background.webp",
+  "images/OpenFront.png",
+  "images/OF.png",
+]);
+const mime: Record<string, string> = {
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+};
+const INLINE_MAX = 16 * 1024;
+const inlined: Record<string, string> = {};
+for (const [key, url] of Object.entries(shipped)) {
+  const type = mime[path.extname(key).toLowerCase()];
+  const top = key.split("/")[0];
+  if (!type || htmlRefs.has(key)) continue;
+  if (!["flags", "images", "icons", "sprites"].includes(top)) continue;
+  const src = path.join(staticDir, decodeURIComponent(url.replace(/^\//, "")));
+  if (fs.statSync(src).size > INLINE_MAX) continue;
+  inlined[key] = `data:${type};base64,${fs.readFileSync(src).toString("base64")}`;
 }
 
 fs.rmSync(outDir, { recursive: true, force: true });
@@ -58,8 +89,21 @@ function copy(rel: string) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.copyFileSync(path.join(staticDir, rel), to);
 }
-for (const url of Object.values(shipped)) {
-  copy(decodeURIComponent(url.replace(/^\//, "")));
+// Artifact hosting serves no .bin files: ship map binaries as base64 of
+// their gzip, which FetchGameMapLoader decodes.
+for (const [key, url] of Object.entries(shipped)) {
+  if (key in inlined) continue;
+  const relPath = decodeURIComponent(url.replace(/^\//, ""));
+  if (!relPath.endsWith(".bin")) {
+    copy(relPath);
+    continue;
+  }
+  const packed = relPath.replace(/\.bin$/, ".gzb64.txt");
+  const to = path.join(outDir, packed);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  const raw = fs.readFileSync(path.join(staticDir, relPath));
+  fs.writeFileSync(to, zlib.gzipSync(raw, { level: 9 }).toString("base64"));
+  shipped[key] = url.replace(/\.bin$/, ".gzb64.txt");
 }
 for (const f of fs.readdirSync(path.join(staticDir, "assets"))) {
   copy(path.join("assets", f));
@@ -72,7 +116,7 @@ const html = ejs.render(
   fs.readFileSync(path.join(staticDir, "index.html"), "utf8"),
   {
     gitCommit: JSON.stringify("parcel"),
-    assetManifest: JSON.stringify(shipped),
+    assetManifest: JSON.stringify({ ...shipped, ...inlined }),
     cdnBase: 'location.href.replace(/[?#].*$/, "").replace(/\\/[^/]*$/, "")',
     cdnBaseRaw: ".",
     gameEnv: JSON.stringify("prod"),

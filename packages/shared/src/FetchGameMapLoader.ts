@@ -93,7 +93,19 @@ export class FetchGameMapLoader implements GameMapLoader {
       throw new Error(`Failed to load ${url}: ${response.statusText}`);
     }
 
-    const data = await response.arrayBuffer();
+    // The Parcel static build ships map binaries as base64 of their gzip
+    // (artifact hosting serves no .bin files).
+    const data = url.endsWith(".gzb64.txt")
+      ? await new Response(
+          new Blob([
+            Uint8Array.from(atob(await response.text()), (c) =>
+              c.charCodeAt(0),
+            ),
+          ])
+            .stream()
+            .pipeThrough(new DecompressionStream("gzip")),
+        ).arrayBuffer()
+      : await response.arrayBuffer();
     console.log(
       `[MapLoader] ${url}: ${(performance.now() - startTime).toFixed(0)}ms`,
     );

@@ -68,11 +68,14 @@ function createStringHash(content: string): string {
     .slice(0, 12);
 }
 
+// Parcel static build: artifact hosting reserves names starting with "_".
+const ASSET_DIR = process.env.PARCEL_STATIC ? "pa" : "_assets";
+
 function createHashedAssetUrl(relativePath: string, hash: string): string {
   const parsed = path.posix.parse(toPosixPath(relativePath));
   const hashedFileName = `${parsed.name}.${hash}${parsed.ext}`;
   const hashedRelativePath = path.posix.join(
-    "_assets",
+    ASSET_DIR,
     parsed.dir,
     hashedFileName,
   );
@@ -100,7 +103,7 @@ function getEmittedAssetRelativePath(
   targetHashedUrl: string,
 ): string {
   const emittedFromDir = path.posix.join(
-    "_assets",
+    ASSET_DIR,
     path.posix.dirname(toPosixPath(fromRelativePath)),
   );
   const emittedTargetPath = normalizeAssetPath(targetHashedUrl);
