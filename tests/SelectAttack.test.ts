@@ -1,13 +1,13 @@
 import { TileRef } from "@openfront/engine-api/game/GameMap";
 import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
 import {
   decodeSelectRuns,
   encodeSelectRuns,
   selectAttackTilePrice,
 } from "@openfront/engine-lib/SelectAttack";
+import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
+import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { Game, Player } from "@openfront/engine/game/Game";
 import { setup } from "./util/Setup";
 
 let game: Game;
@@ -74,7 +74,9 @@ describe("Select attack (Brush / Region)", () => {
     );
     run();
     const gained = owned(attacker).filter((t) => !before.has(t));
-    expect(gained.sort((a, b) => a - b)).toEqual([...sel].sort((a, b) => a - b));
+    expect(gained.sort((a, b) => a - b)).toEqual(
+      [...sel].sort((a, b) => a - b),
+    );
   });
 
   test("ignores selected tiles that don't connect to the border", () => {

@@ -3374,6 +3374,22 @@
     "workshop_browse": "Browse Workshop",
     "workshop_empty": "No subscribed Workshop scenarios to show."
   },
+  "select_attack": {
+    "normal": "Normal",
+    "brush": "Brush",
+    "region": "Region",
+    "erase": "Erase",
+    "clear": "Clear",
+    "attack": "Attack",
+    "brush_size": "Brush size",
+    "title": "Attack mode",
+    "hint": "Paint the land you want, then Attack. Only selected tiles that connect to your border are taken. Shift-drag or Erase removes. Enter attacks, Esc clears.",
+    "nothing_selected": "Nothing selected. Paint over land next to your border.",
+    "summary": "{reach} tiles reachable. Price about {cost} troops, you have {have}.",
+    "unreachable": "{count} not connected to you, ignored.",
+    "short": "You can afford about {afford} of them now.",
+    "too_many": "Selection is full ({max} tiles)."
+  },
   "select_lang": {
     "title": "Select Language",
     "translated": "{percent}% translated"

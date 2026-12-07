@@ -390,8 +390,11 @@ export class AttackExecution implements Execution {
       if (this.allowed !== null && !this.allowed.has(tileToConquer)) {
         continue;
       }
+      // A Brush/Region attack carries only what its tiles cost, so it would
+      // crawl; it moves at the pace your whole army would set. Its losses are
+      // the fixed price below, so this changes speed only.
       const input = this.attackLogicInput(
-        troopCount,
+        this.allowed !== null ? troopCount + this._owner.troops() : troopCount,
         tileToConquer,
         borderSize,
       );
@@ -556,8 +559,7 @@ export class AttackExecution implements Execution {
         : terrain === TerrainType.Highland
           ? 1.5
           : 1;
-    const priority =
-      13 * (1 - numOwnedByMe * 0.5 + mag / 2) + this.mg.ticks();
+    const priority = 13 * (1 - numOwnedByMe * 0.5 + mag / 2) + this.mg.ticks();
     this.toConquer.enqueue(tile, priority);
   }
 

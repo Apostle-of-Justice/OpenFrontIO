@@ -36,9 +36,7 @@ export function encodeSelectRuns(
   }
   const intents: number[][] = [];
   for (let i = 0; i < runs.length; i += SELECT_ATTACK_MAX_RUNS_PER_INTENT) {
-    intents.push(
-      runs.slice(i, i + SELECT_ATTACK_MAX_RUNS_PER_INTENT).flat(),
-    );
+    intents.push(runs.slice(i, i + SELECT_ATTACK_MAX_RUNS_PER_INTENT).flat());
   }
   return intents;
 }
