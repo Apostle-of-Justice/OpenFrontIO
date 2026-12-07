@@ -8,6 +8,7 @@ import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { decodeSelectRuns } from "@openfront/engine-lib/SelectAttack";
 import { simpleHash } from "@openfront/engine-lib/Util";
 import { Execution, Game } from "../game/Game";
+import { selectAttackLanding } from "../game/TransportShipUtils";
 import { AllianceExtensionExecution } from "./alliance/AllianceExtensionExecution";
 import { AllianceRejectExecution } from "./alliance/AllianceRejectExecution";
 import { AllianceRequestExecution } from "./alliance/AllianceRequestExecution";
@@ -76,15 +77,41 @@ export class Executor {
           null,
         );
       }
-      case "select_attack":
+      case "select_attack": {
+        const tiles = decodeSelectRuns(
+          intent.runs,
+          this.mg.width(),
+          this.mg.height(),
+        );
+        // Nothing selected touches your land: across water, a boat lands on
+        // the selection and the attack starts there.
+        const targetSmall =
+          intent.targetID === null
+            ? this.mg.terraNullius().smallID()
+            : this.mg.hasPlayer(intent.targetID)
+              ? this.mg.player(intent.targetID).smallID()
+              : null;
+        const landing =
+          targetSmall === null
+            ? null
+            : selectAttackLanding(this.mg, player, targetSmall, tiles);
+        if (landing !== null) {
+          return new TransportShipExecution(
+            player,
+            landing,
+            intent.troops,
+            tiles,
+          );
+        }
         return new AttackExecution(
           intent.troops,
           player,
           intent.targetID,
           null,
           true,
-          decodeSelectRuns(intent.runs, this.mg.width(), this.mg.height()),
+          tiles,
         );
+      }
       case "cancel_attack":
         return new RetreatExecution(player, intent.attackID);
       case "cancel_boat":

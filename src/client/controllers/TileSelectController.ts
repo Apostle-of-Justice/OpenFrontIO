@@ -42,6 +42,10 @@ interface Plan {
   /** Reachable tiles per owner smallID (0 = wilderness). */
   groups: Map<number, TileRef[]>;
   groupCost: Map<number, number>;
+  /** Selected tiles no land route reaches, per owner: a boat lands on them. */
+  boatGroups: Map<number, TileRef[]>;
+  boatCost: Map<number, number>;
+  boatTiles: number;
   cost: number;
   afford: number;
 }
@@ -51,6 +55,9 @@ const EMPTY_PLAN: Plan = {
   reach: new Set(),
   groups: new Map(),
   groupCost: new Map(),
+  boatGroups: new Map(),
+  boatCost: new Map(),
+  boatTiles: 0,
   cost: 0,
   afford: 0,
 };
@@ -376,13 +383,39 @@ export class TileSelectController implements Controller {
       }
     }
 
+    // The rest, across water: per owner, the selected tiles no land route
+    // reaches go by boat, if any of them is on a shore. The engine picks the
+    // landing tile and the attack spreads from it through the selection.
+    const boatGroups = new Map<number, TileRef[]>();
+    for (const t of [...this.selected].sort((a, b) => a - b)) {
+      if (reach.has(t)) continue;
+      const owner = this.game.ownerID(t);
+      if (!canTake(owner) || !this.game.isLand(t)) continue;
+      if (!boatGroups.has(owner)) boatGroups.set(owner, []);
+      boatGroups.get(owner)!.push(t);
+    }
+    let boatTiles = 0;
+    for (const [owner, tiles] of [...boatGroups]) {
+      if (!tiles.some((t) => this.game.isShore(t))) {
+        boatGroups.delete(owner);
+        continue;
+      }
+      boatTiles += tiles.length;
+      for (const t of tiles) {
+        reach.add(t);
+        order.push(t);
+      }
+    }
+
     const groups = new Map<number, TileRef[]>();
     const groupCost = new Map<number, number>();
+    const boatCost = new Map<number, number>();
     const range = this.game.config().defensePostRange();
     let cost = 0;
     let afford = 0;
     const have = me.troops();
-    for (const t of order) {
+    const landCount = order.length - boatTiles;
+    for (const [i, t] of order.entries()) {
       const ownerID = this.game.ownerID(t);
       const def = attackable.get(ownerID) ?? null;
       const price = selectAttackTilePrice(
@@ -400,11 +433,25 @@ export class TileSelectController implements Controller {
       );
       cost += price;
       if (cost <= have) afford++;
+      if (i >= landCount) {
+        boatCost.set(ownerID, (boatCost.get(ownerID) ?? 0) + price);
+        continue;
+      }
       if (!groups.has(ownerID)) groups.set(ownerID, []);
       groups.get(ownerID)!.push(t);
       groupCost.set(ownerID, (groupCost.get(ownerID) ?? 0) + price);
     }
-    this.plan = { order, reach, groups, groupCost, cost, afford };
+    this.plan = {
+      order,
+      reach,
+      groups,
+      groupCost,
+      boatGroups,
+      boatCost,
+      boatTiles,
+      cost,
+      afford,
+    };
     this.renderStatus();
   }
 
@@ -415,12 +462,25 @@ export class TileSelectController implements Controller {
     if (this.plan.order.length === 0) return;
     let left = Math.floor(me.troops());
     const width = this.game.width();
-    for (const [ownerID, tiles] of this.plan.groups) {
+    const sends: [number, TileRef[], number][] = [
+      ...[...this.plan.groups].map(
+        ([o, tiles]): [number, TileRef[], number] => [
+          o,
+          tiles,
+          this.plan.groupCost.get(o) ?? 0,
+        ],
+      ),
+      ...[...this.plan.boatGroups].map(
+        ([o, tiles]): [number, TileRef[], number] => [
+          o,
+          tiles,
+          this.plan.boatCost.get(o) ?? 0,
+        ],
+      ),
+    ];
+    for (const [ownerID, tiles, groupCost] of sends) {
       if (left < 1) break;
-      const send = Math.min(
-        left,
-        selectAttackTroopsToSend(this.plan.groupCost.get(ownerID) ?? 0),
-      );
+      const send = Math.min(left, selectAttackTroopsToSend(groupCost));
       left -= send;
       const owner = this.game.playerBySmallID(ownerID);
       const targetID = owner.isPlayer() ? (owner as PlayerView).id() : null;
@@ -468,6 +528,11 @@ export class TileSelectController implements Controller {
         have: renderTroops(me?.troops() ?? 0),
       }),
     ];
+    if (p.boatTiles > 0) {
+      lines.push(
+        translateText("select_attack.by_boat", { count: p.boatTiles }),
+      );
+    }
     const unreachable = this.selected.size - p.order.length;
     if (unreachable > 0) {
       lines.push(

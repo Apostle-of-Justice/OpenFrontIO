@@ -13,6 +13,7 @@ import {
   zPlayerRef,
   zRef,
   zTile,
+  zTiles,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../game/Game";
@@ -58,6 +59,9 @@ export class TransportShipExecution implements Execution {
     private attacker: Player,
     private ref: TileRef,
     private troops: number,
+    // A Brush/Region attack carried across water: on landing, the attack
+    // takes only these tiles.
+    private selectTiles: readonly TileRef[] | null = null,
   ) {
     this.originalOwner = this.attacker;
   }
@@ -285,6 +289,7 @@ export class TransportShipExecution implements Execution {
               this.target.id(),
               this.dst,
               false,
+              this.selectTiles,
             ),
           );
         }
@@ -373,6 +378,10 @@ export class TransportShipExecution implements Execution {
       attacker: w.player(this.attacker),
       ref: this.ref,
       troops: this.troops,
+      selectTiles:
+        this.selectTiles === null
+          ? null
+          : Uint32Array.from([...this.selectTiles].sort((a, b) => a - b)),
     });
   }
 
@@ -395,6 +404,7 @@ export class TransportShipExecution implements Execution {
     this.attacker = r.player(s.attacker);
     this.ref = s.ref;
     this.troops = s.troops;
+    this.selectTiles = s.selectTiles ? Array.from(s.selectTiles) : null;
   }
 }
 
@@ -417,6 +427,7 @@ const TransportShipExecutionStateSchema = z.object({
   // Unvalidated until init() checks it.
   ref: zInt(),
   troops: zFinite(),
+  selectTiles: zTiles().nullable().optional(),
 });
 type TransportShipExecutionState = z.infer<
   typeof TransportShipExecutionStateSchema
