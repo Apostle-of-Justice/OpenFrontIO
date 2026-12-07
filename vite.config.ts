@@ -457,7 +457,8 @@ export default defineConfig(({ mode }) => {
       ],
     },
     root: "./",
-    base: "/",
+    // Parcel static build: every URL relative to the page.
+    base: process.env.PARCEL_STATIC ? "./" : "/",
     publicDir: isProduction ? false : "resources",
 
     // Vite's JS preload helper (`__vitePreload`, used by dynamic import())

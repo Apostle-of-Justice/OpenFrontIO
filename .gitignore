@@ -38,3 +38,4 @@ records/*
 
 # Built packages (npm run build:cosmetic-preview)
 dist/
+parcel-dist/

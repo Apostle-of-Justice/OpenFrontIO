@@ -256,7 +256,9 @@ export function getPublicDir(resourcesDir: string): string {
 }
 
 export function getProprietaryDir(rootDir: string = process.cwd()): string {
-  return path.join(rootDir, "proprietary");
+  // Parcel build: the proprietary OpenFront assets are removed; parcel-assets
+  // holds Parcel replacements under the same file names.
+  return path.join(rootDir, "parcel-assets");
 }
 
 // Scans directories with synchronous fs.existsSync — assumes a small number of sourceDirs.

@@ -52,8 +52,9 @@ let injected = false;
  * (its adblock popup fires autonomously once the payload runs).
  */
 export function loadAdmiral(): void {
-  if (injected) return;
+  // Parcel private build: no ads, so the ad-recovery script never loads.
   injected = true;
+  if (injected) return;
 
   // 1. Command-queue stub — must exist before the payload loads so buffered
   //    admiral(...) calls replay once it initializes (same pattern as gtag).

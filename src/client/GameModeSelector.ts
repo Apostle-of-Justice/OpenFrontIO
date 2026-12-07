@@ -30,6 +30,7 @@ import type { JoinLobbyModal } from "./JoinLobbyModal";
 import { whenModalLoaded } from "./LazyModals";
 import { PublicLobbySocket } from "./LobbySocket";
 import type { JoinLobbyEvent } from "./Main";
+import { PARCEL_SINGLE_PLAYER } from "./Parcel";
 import {
   publishedScenarioName,
   scenarioThumbnailUrl,
@@ -585,6 +586,8 @@ export class GameModeSelector extends LitElement {
   }
 
   private openLobbyFeed(refreshList = false) {
+    // Parcel private build: single player only, no public lobbies.
+    if (PARCEL_SINGLE_PLAYER) return;
     this.feedWanted = true;
     this.feedGaveUp = false;
     if (lobbyFeedSuspended(this.desktopSessionState)) {
@@ -678,12 +681,56 @@ export class GameModeSelector extends LitElement {
     }
   }
 
+  // Parcel private build: just the two ways to play alone, and the credits
+  // the licences ask for.
+  private renderParcel() {
+    return html`
+      <div class="flex flex-col gap-4 w-full px-4 pb-4 mx-auto sm:px-0">
+        <div
+          class="rounded-xl bg-surface/80 border border-white/10 p-6 text-white"
+        >
+          <h2 class="text-3xl font-extrabold">
+            ${translateText("parcel.headline")}
+          </h2>
+          <p class="mt-2 text-white/80">${translateText("parcel.intro")}</p>
+        </div>
+        <div class="flex gap-4 h-14">
+          <div class="flex-[2]">
+            ${this.renderSmallActionCard(
+              translateText("main.solo"),
+              this.openSinglePlayerModal,
+              PRIMARY_ACTION,
+            )}
+          </div>
+          <div class="flex-1">
+            ${this.renderSmallActionCard(
+              translateText("main.tutorial"),
+              this.startTutorial,
+              TUTORIAL_ACTION,
+            )}
+          </div>
+        </div>
+        <p class="text-xs text-white/60 px-1">
+          ${translateText("parcel.credits")}
+          <a
+            class="underline"
+            href="https://github.com/Apostle-of-Justice/OpenFrontIO"
+            target="_blank"
+            rel="noopener"
+            >${translateText("parcel.source")}</a
+          >
+        </p>
+      </div>
+    `;
+  }
+
   public setLobbiesForTest(lobbies: PublicGames | null): void {
     this.lobbies = lobbies;
     this.requestUpdate();
   }
 
   render() {
+    if (PARCEL_SINGLE_PLAYER) return this.renderParcel();
     const ffa = this.lobbies?.games?.["ffa"]?.[0];
     const teams = this.lobbies?.games?.["team"]?.[0];
     const special = this.lobbies?.games?.["special"]?.[0];

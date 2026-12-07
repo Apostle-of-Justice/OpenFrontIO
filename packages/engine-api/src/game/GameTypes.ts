@@ -136,7 +136,29 @@ export type GameMapId = GameMapType | typeof CustomGameMap;
  * The maps players can pick or be dealt: everything but `hidden` ones (the
  * tutorial map), which only code that names them starts.
  */
-export const listedMaps: readonly MapInfo[] = maps.filter((m) => !m.hidden);
+/**
+ * Parcel private build: only these maps ship (the full set is ~800 MB), so
+ * only these are listed. The Tutorial map ships too, for the tutorial.
+ */
+export const PARCEL_MAP_IDS: readonly string[] = [
+  "World",
+  "Europe",
+  "NorthAmerica",
+  "SouthAmerica",
+  "Africa",
+  "Asia",
+  "Oceania",
+  "Britannia",
+  "Italia",
+  "Japan",
+  "Mars",
+  "Pangaea",
+  "Tutorial",
+];
+
+export const listedMaps: readonly MapInfo[] = maps.filter(
+  (m) => !m.hidden && PARCEL_MAP_IDS.includes(m.id),
+);
 
 export enum GameType {
   Singleplayer = "Singleplayer",
