@@ -22,6 +22,9 @@ export class AttackImpl implements Attack {
   private _borderSize = 0;
   public _retreating = false;
   public _retreated = false;
+  // A Brush/Region attack: takes only the tiles it was given, so other
+  // attacks on the same target must not absorb it.
+  private _selective = false;
 
   constructor(
     private _id: string,
@@ -32,6 +35,14 @@ export class AttackImpl implements Attack {
     private _border: Set<number>,
     private _mg: GameImpl,
   ) {}
+
+  selective(): boolean {
+    return this._selective;
+  }
+
+  markSelective(): void {
+    this._selective = true;
+  }
 
   sourceTile(): TileRef | null {
     return this._sourceTile;
@@ -213,6 +224,7 @@ export class AttackImpl implements Attack {
       isActive: this._isActive,
       retreating: this._retreating,
       retreated: this._retreated,
+      selective: this._selective,
     };
   }
 
@@ -229,6 +241,7 @@ export class AttackImpl implements Attack {
     this._isActive = s.isActive;
     this._retreating = s.retreating;
     this._retreated = s.retreated;
+    this._selective = s.selective ?? false;
   }
 }
 
@@ -246,6 +259,7 @@ export const AttackSnapshot = snapshotType({
     isActive: z.boolean(),
     retreating: z.boolean(),
     retreated: z.boolean(),
+    selective: z.boolean().optional(),
   }),
 });
 export type AttackState = z.infer<typeof AttackSnapshot.schema>;

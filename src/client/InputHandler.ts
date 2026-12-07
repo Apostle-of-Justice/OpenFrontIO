@@ -25,6 +25,17 @@ export class MouseUpEvent implements GameEvent {
   ) {}
 }
 
+/** A pointer gesture on the map while the Brush/Region attack tool is on. */
+export class TileSelectPointerEvent implements GameEvent {
+  constructor(
+    public readonly phase: "down" | "move" | "up",
+    public readonly x: number,
+    public readonly y: number,
+    public readonly erase: boolean,
+    public readonly isTap: boolean,
+  ) {}
+}
+
 export class MouseOverEvent implements GameEvent {
   constructor(
     public readonly x: number,
@@ -1165,6 +1176,17 @@ export class InputHandler {
       this.suppressNextTap = false;
 
       this.eventBus.emit(new MouseDownEvent(event.clientX, event.clientY));
+      if (this.uiState.tileSelectActive) {
+        this.eventBus.emit(
+          new TileSelectPointerEvent(
+            "down",
+            event.clientX,
+            event.clientY,
+            event.shiftKey,
+            false,
+          ),
+        );
+      }
 
       this.touchPlacementDragState = "idle";
       if (
@@ -1184,7 +1206,8 @@ export class InputHandler {
       // Start long-press timer for touch devices
       if (
         event.pointerType === "touch" &&
-        this.uiState.ghostStructure === null
+        this.uiState.ghostStructure === null &&
+        !this.uiState.tileSelectActive
       ) {
         this.longPressActive = false;
         if (this.longPressTimer !== null) {
@@ -1348,6 +1371,23 @@ export class InputHandler {
       if (!this.selectionBoxActive) {
         this.suppressNextTap = true;
       }
+    }
+
+    if (this.uiState.tileSelectActive) {
+      const tapDist =
+        Math.abs(event.clientX - this.lastPointerDownX) +
+        Math.abs(event.clientY - this.lastPointerDownY);
+      this.eventBus.emit(
+        new TileSelectPointerEvent(
+          "up",
+          event.clientX,
+          event.clientY,
+          event.shiftKey,
+          tapDist < this.DRAG_THRESHOLD_PX,
+        ),
+      );
+      this.suppressNextTap = false;
+      return;
     }
 
     // Complete selection box if it was active
@@ -1579,6 +1619,16 @@ export class InputHandler {
       } else if (this.touchPlacementDragState === "candidate") {
         // Keep a hold that began on the preview stable until the long-press
         // threshold is reached; ordinary touches elsewhere still pan.
+      } else if (this.uiState.tileSelectActive) {
+        this.eventBus.emit(
+          new TileSelectPointerEvent(
+            "move",
+            event.clientX,
+            event.clientY,
+            event.shiftKey,
+            false,
+          ),
+        );
       } else if (
         this.selectionBoxActive ||
         this.activeKeys.has(this.keybinds.boxSelectWarships) ||

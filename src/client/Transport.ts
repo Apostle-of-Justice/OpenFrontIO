@@ -112,6 +112,15 @@ export class SendSpawnIntentEvent implements GameEvent {
   constructor(public readonly tile: TileRef) {}
 }
 
+/** Brush/Region attack: take only the tiles in `runs` (see encodeSelectRuns). */
+export class SendSelectAttackIntentEvent implements GameEvent {
+  constructor(
+    public readonly targetID: PlayerID | null,
+    public readonly troops: number,
+    public readonly runs: number[],
+  ) {}
+}
+
 export class SendAttackIntentEvent implements GameEvent {
   constructor(
     public readonly targetID: PlayerID | null,
@@ -338,6 +347,9 @@ export class Transport {
     this.subscribe(SetIntentGateEvent, (e) => (this.intentGate = e.gate));
     this.subscribe(SendSpawnIntentEvent, (e) => this.onSendSpawnIntentEvent(e));
     this.subscribe(SendAttackIntentEvent, (e) => this.onSendAttackIntent(e));
+    this.subscribe(SendSelectAttackIntentEvent, (e) =>
+      this.onSendSelectAttackIntent(e),
+    );
     this.subscribe(SendUpgradeStructureIntentEvent, (e) =>
       this.onSendUpgradeStructureIntent(e),
     );
@@ -960,6 +972,16 @@ export class Transport {
       type: "attack",
       targetID: event.targetID,
       troops: event.troops,
+    });
+  }
+
+  private onSendSelectAttackIntent(event: SendSelectAttackIntentEvent) {
+    if (!this.isSendableTroops("attack", event.troops)) return;
+    this.sendIntent({
+      type: "select_attack",
+      targetID: event.targetID,
+      troops: event.troops,
+      runs: event.runs,
     });
   }
 
