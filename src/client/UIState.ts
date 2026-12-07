@@ -6,4 +6,6 @@ export interface UIState {
   ghostStructure: PlayerBuildableUnitType | null;
   rocketDirectionUp: boolean;
   upgradeMultiplier: number;
+  // Brush/Region attack tool in use: left-drag paints tiles instead of panning.
+  tileSelectActive?: boolean;
 }

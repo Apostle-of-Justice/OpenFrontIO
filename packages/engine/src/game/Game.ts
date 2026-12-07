@@ -155,6 +155,9 @@ export interface Attack {
   delete(): void;
   // The tile the attack originated from, mostly used for boat attacks.
   sourceTile(): TileRef | null;
+  // True for a Brush/Region attack, which takes only the tiles it was given.
+  selective(): boolean;
+  markSelective(): void;
   addBorderTile(tile: TileRef): void;
   removeBorderTile(tile: TileRef): void;
   clearBorder(): void;

@@ -11,6 +11,7 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import { renderTroops } from "@openfront/engine-lib/Format";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { selectAttackTilePrice } from "@openfront/engine-lib/SelectAttack";
 import {
   SnapshotError,
   zFinite,
@@ -58,6 +59,9 @@ export class AttackExecution implements Execution {
   // Reusable neighbor buffers to avoid closures/allocation in hot loops.
   private nbuf: TileRef[] = [0, 0, 0, 0];
   private nbuf2: TileRef[] = [0, 0, 0, 0];
+  // Brush/Region attack: the only tiles this attack may take. Null for a
+  // normal attack.
+  private allowed: Set<TileRef> | null = null;
 
   constructor(
     private startTroops: number | null = null,
@@ -65,7 +69,12 @@ export class AttackExecution implements Execution {
     private _targetID: PlayerID | null,
     private sourceTile: TileRef | null = null,
     private removeTroops: boolean = true,
-  ) {}
+    selectTiles: readonly TileRef[] | null = null,
+  ) {
+    if (selectTiles !== null) {
+      this.allowed = new Set(selectTiles);
+    }
+  }
 
   public targetID(): PlayerID | null {
     return this._targetID;
@@ -147,6 +156,16 @@ export class AttackExecution implements Execution {
       this.sourceTile,
       new Set<TileRef>(),
     );
+    if (this.allowed !== null) {
+      this.attack.markSelective();
+      // Drop refs that aren't on the map: intents come from clients.
+      const numTiles = this.map.width() * this.map.height();
+      for (const t of this.allowed) {
+        if (!Number.isInteger(t) || t < 0 || t >= numTiles) {
+          this.allowed.delete(t);
+        }
+      }
+    }
 
     if (this.sourceTile !== null) {
       this.addNeighbors(this.sourceTile);
@@ -176,7 +195,10 @@ export class AttackExecution implements Execution {
         outgoing !== this.attack &&
         outgoing.target() === this.attack.target() &&
         // Boat attacks (sourceTile is not null) are not combined with other attacks
-        this.attack.sourceTile() === null
+        this.attack.sourceTile() === null &&
+        // Brush/Region attacks keep to their own tiles: never combined
+        !this.attack.selective() &&
+        !outgoing.selective()
       ) {
         this.attack.setTroops(this.attack.troops() + outgoing.troops());
         outgoing.delete();
@@ -236,6 +258,22 @@ export class AttackExecution implements Execution {
 
     this.toConquer.clear();
     this.attack.clearBorder();
+    if (this.allowed !== null) {
+      // Only selected tiles that touch the owner are attackable right now.
+      // Sorted so every client builds the same queue.
+      const tiles = [...this.allowed].sort((a, b) => a - b);
+      for (const tile of tiles) {
+        if (this.map.ownerID(tile) !== this.targetSmallID) continue;
+        const n = this.map.neighbors4(tile, this.nbuf);
+        for (let i = 0; i < n; i++) {
+          if (this.map.ownerID(this.nbuf[i]) === this.ownerSmallID) {
+            this.enqueue(tile);
+            break;
+          }
+        }
+      }
+      return;
+    }
     // forEach over the dense storage — the values() generator showed up in long-game profiles
     this._owner.borderTiles().forEach((tile) => this.addNeighbors(tile));
   }
@@ -310,7 +348,9 @@ export class AttackExecution implements Execution {
       return;
     }
 
-    const borderSize = this.attack.borderSize() + this.random.nextInt(0, 5);
+    const borderSize =
+      this.attack.borderSize() +
+      (this.allowed !== null ? 2 : this.random.nextInt(0, 5));
     // Each tile consumes a fraction of the tick; conquer until it is spent.
     let tickBudget = 1;
 
@@ -347,12 +387,33 @@ export class AttackExecution implements Execution {
       ) {
         continue;
       }
-      this.addNeighbors(tileToConquer);
-      const { attackerTroopLoss, defenderTroopLoss, tickFraction } = this.mg
-        .config()
-        .attackLogic(
-          this.attackLogicInput(troopCount, tileToConquer, borderSize),
+      if (this.allowed !== null && !this.allowed.has(tileToConquer)) {
+        continue;
+      }
+      const input = this.attackLogicInput(
+        troopCount,
+        tileToConquer,
+        borderSize,
+      );
+      const result = this.mg.config().attackLogic(input);
+      const { defenderTroopLoss, tickFraction } = result;
+      let attackerTroopLoss = result.attackerTroopLoss;
+      if (this.allowed !== null) {
+        // Fixed price per tile; stop, and bring the rest home, once the
+        // next tile costs more than is left.
+        attackerTroopLoss = selectAttackTilePrice(
+          input.terrain,
+          this._owner.type(),
+          input.defender,
+          input.defenderHasDefensePost,
         );
+        if (attackerTroopLoss > troopCount) {
+          this.retreat();
+          return;
+        }
+        this.allowed.delete(tileToConquer);
+      }
+      this.addNeighbors(tileToConquer);
       tickBudget -= tickFraction;
       troopCount -= attackerTroopLoss;
       this.attack.setTroops(troopCount);
@@ -434,6 +495,10 @@ export class AttackExecution implements Execution {
       ) {
         continue;
       }
+      if (this.allowed !== null) {
+        if (this.allowed.has(neighbor)) this.enqueue(neighbor);
+        continue;
+      }
       this.attack.addBorderTile(neighbor);
       let numOwnedByMe = 0;
       const numInner = this.map.neighbors4(neighbor, this.nbuf2);
@@ -465,6 +530,35 @@ export class AttackExecution implements Execution {
 
       this.toConquer.enqueue(neighbor, priority);
     }
+  }
+
+  /**
+   * Queues a selected tile of a Brush/Region attack. No randomness: tiles
+   * with more of the owner around them and easier terrain go first, ties by
+   * queue order, so the same selection always falls the same way.
+   */
+  private enqueue(tile: TileRef) {
+    if (this.attack === null) {
+      throw new Error("Attack not initialized");
+    }
+    this.attack.addBorderTile(tile);
+    let numOwnedByMe = 0;
+    const n = this.map.neighbors4(tile, this.nbuf2);
+    for (let j = 0; j < n; j++) {
+      if (this.map.ownerID(this.nbuf2[j]) === this.ownerSmallID) {
+        numOwnedByMe++;
+      }
+    }
+    const terrain = this.map.terrainType(tile);
+    const mag =
+      terrain === TerrainType.Mountain
+        ? 2
+        : terrain === TerrainType.Highland
+          ? 1.5
+          : 1;
+    const priority =
+      13 * (1 - numOwnedByMe * 0.5 + mag / 2) + this.mg.ticks();
+    this.toConquer.enqueue(tile, priority);
   }
 
   private handleDeadDefender() {
@@ -531,6 +625,10 @@ export class AttackExecution implements Execution {
       targetID: this._targetID,
       sourceTile: this.sourceTile,
       removeTroops: this.removeTroops,
+      selectTiles:
+        this.allowed === null
+          ? null
+          : Uint32Array.from([...this.allowed].sort((a, b) => a - b)),
     });
   }
 
@@ -571,6 +669,7 @@ export class AttackExecution implements Execution {
     this._targetID = s.targetID;
     this.sourceTile = s.sourceTile;
     this.removeTroops = s.removeTroops;
+    this.allowed = s.selectTiles ? new Set(s.selectTiles) : null;
   }
 }
 
@@ -595,6 +694,8 @@ const AttackExecutionStateSchema = z.object({
   targetID: z.string().nullable(),
   sourceTile: zTile().nullable(),
   removeTroops: z.boolean(),
+  /** Brush/Region attack: tiles it may still take. */
+  selectTiles: zTiles().nullable().optional(),
 });
 type AttackExecutionState = z.infer<typeof AttackExecutionStateSchema>;
 

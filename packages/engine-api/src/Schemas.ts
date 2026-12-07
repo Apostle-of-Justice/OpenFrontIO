@@ -49,9 +49,11 @@ export type Intent =
   | UpdateGameConfigIntent
   | ToggleGameStartTimer
   | SetLobbyScenarioIntent
-  | CrowdControlIntent;
+  | CrowdControlIntent
+  | SelectAttackIntent;
 
 export type AttackIntent = z.infer<typeof AttackIntentSchema>;
+export type SelectAttackIntent = z.infer<typeof SelectAttackIntentSchema>;
 export type CancelAttackIntent = z.infer<typeof CancelAttackIntentSchema>;
 export type SpawnIntent = z.infer<typeof SpawnIntentSchema>;
 export type BoatAttackIntent = z.infer<typeof BoatAttackIntentSchema>;
@@ -446,6 +448,16 @@ export const AttackIntentSchema = z.object({
   troops: zb.float({ min: 0 }).nullable(),
 });
 
+// Brush / Region attack: take only the selected tiles of the target. The
+// tiles go as row runs, flat [firstTile, length, firstTile, length, ...],
+// which keeps a big selection under the server's 2000-byte intent cap.
+export const SelectAttackIntentSchema = z.object({
+  type: z.literal("select_attack"),
+  targetID: MappedID.nullable(),
+  troops: zb.float({ min: 0 }),
+  runs: z.array(zb.uint()).min(2).max(500),
+});
+
 export const SpawnIntentSchema = z.object({
   type: z.literal("spawn"),
   // A TileRef indexes the typed-array terrain buffers, so it must be a
@@ -698,6 +710,7 @@ export const IntentSchema = z.compile(
     ToggleGameStartTimerIntentSchema,
     SetLobbyScenarioIntentSchema,
     CrowdControlIntentSchema,
+    SelectAttackIntentSchema,
   ]),
 );
 

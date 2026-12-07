@@ -5,6 +5,7 @@ import {
   Turn,
 } from "@openfront/engine-api/Schemas";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { decodeSelectRuns } from "@openfront/engine-lib/SelectAttack";
 import { simpleHash } from "@openfront/engine-lib/Util";
 import { Execution, Game } from "../game/Game";
 import { AllianceExtensionExecution } from "./alliance/AllianceExtensionExecution";
@@ -75,6 +76,15 @@ export class Executor {
           null,
         );
       }
+      case "select_attack":
+        return new AttackExecution(
+          intent.troops,
+          player,
+          intent.targetID,
+          null,
+          true,
+          decodeSelectRuns(intent.runs, this.mg.width(), this.mg.height()),
+        );
       case "cancel_attack":
         return new RetreatExecution(player, intent.attackID);
       case "cancel_boat":
